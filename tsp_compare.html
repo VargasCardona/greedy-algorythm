@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TSP Quindío — Haversine vs OSRM</title>
+  <style>
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f3f4f6;
+      --text-primary: #1f2937;
+      --text-secondary: #6b7280;
+      --border: #d1d5db;
+      --radius-lg: 12px;
+      --radius-md: 8px;
+      --accent: #185FA5;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-primary: #1a1a2e;
+        --bg-secondary: #252540;
+        --text-primary: #e5e7eb;
+        --text-secondary: #9ca3af;
+        --border: #374151;
+        --accent: #60a5fa;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+    }
+
+    .wrap {
+      max-width: 750px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0 0 0.75rem;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 0.75rem;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 0.6rem 0.75rem;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s;
+      border-bottom: none;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover {
+      background: var(--border);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-primary);
+      font-weight: 600;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    /* ── Controls ── */
+    .ctrl {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+
+    .ctrl button {
+      padding: 0.5rem 1rem;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .ctrl button:hover {
+      background: var(--border);
+    }
+
+    .ctrl button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .prog {
+      font-size: 13px;
+      color: var(--text-secondary);
+      min-width: 200px;
+    }
+
+    /* ── Legend ── */
+    .leg {
+      display: flex;
+      gap: 20px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .leg span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ll {
+      width: 22px;
+      height: 3px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .ld {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Canvas ── */
+    canvas {
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      width: 100%;
+      display: block;
+    }
+
+    /* ── Stats grid ── */
+    .sg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 1rem 0;
+    }
+
+    .mc {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-md);
+      padding: 0.875rem 1rem;
+    }
+
+    .ml {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin: 0 0 4px;
+    }
+
+    .mv {
+      font-size: 20px;
+      font-weight: 500;
+      margin: 0;
+      color: var(--text-primary);
+    }
+
+    /* ── Route tables ── */
+    .rw {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 1rem;
+    }
+
+    .rc {
+      background: var(--bg-primary);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem;
+    }
+
+    .rt {
+      font-size: 13px;
+      font-weight: 500;
+      margin: 0 0 8px;
+    }
+
+    .rs {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.9;
+      margin: 0;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>Quindío TSP — Haversine vs Real Roads (OSRM)</h1>
+
+    <!-- Tabs (populated by JS) -->
+    <div class="tabs" id="tabsContainer"></div>
+
+    <!-- Controls -->
+    <div class="ctrl">
+      <button id="btnGreedy">Nearest Neighbor ↗</button>
+      <button id="btnGA">Genetic Algorithm ↗</button>
+      <button id="btnReset">Reset</button>
+      <span class="prog" id="prog"></span>
+    </div>
+
+    <!-- Legend -->
+    <div class="leg">
+      <span><span class="ll" style="background:#378ADD"></span>Greedy heuristic</span>
+      <span><span class="ll" style="background:#1D9E75"></span>Genetic algorithm</span>
+      <span><span class="ld" style="background:#D85A30"></span>Armenia (start/end)</span>
+    </div>
+
+    <!-- Map -->
+    <canvas id="cv" width="660" height="420"></canvas>
+
+    <!-- Stats -->
+    <div class="sg" id="statsEl" style="display:none">
+      <div class="mc">
+        <p class="ml">Greedy distance</p>
+        <p class="mv" id="dG">—</p>
+      </div>
+      <div class="mc">
+        <p class="ml">Genetic distance</p>
+        <p class="mv" id="dGA">—</p>
+      </div>
+      <div class="mc">
+        <p class="ml">Improvement</p>
+        <p class="mv" id="dImp">—</p>
+      </div>
+    </div>
+
+    <!-- Route steps -->
+    <div class="rw" id="routeWrap" style="display:none">
+      <div class="rc">
+        <p class="rt" style="color:#185FA5">Route — Nearest Neighbor</p>
+        <p class="rs" id="stepsG"></p>
+      </div>
+      <div class="rc">
+        <p class="rt" style="color:#0F6E56">Route — Genetic Algorithm</p>
+        <p class="rs" id="stepsGA"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Scripts ── -->
+  <script src="tsp_core.js"></script>
+  <script src="tsp_canvas.js"></script>
+  <script src="tsp_ui.js"></script>
+  <script>
+    // ── City data ──
+    const cities = [
+      { name: "Armenia", lng: -75.67250, lat: 4.53889 },
+      { name: "Buenavista", lng: -75.73917, lat: 4.35972 },
+      { name: "Calarcá", lng: -75.64083, lat: 4.52917 },
+      { name: "Circasia", lng: -75.63472, lat: 4.62000 },
+      { name: "Córdoba", lng: -75.68778, lat: 4.39111 },
+      { name: "Filandia", lng: -75.65833, lat: 4.67333 },
+      { name: "Génova", lng: -75.79056, lat: 4.20667 },
+      { name: "La Tebaida", lng: -75.78667, lat: 4.45222 },
+      { name: "Montenegro", lng: -75.75111, lat: 4.56528 },
+      { name: "Pijao", lng: -75.70556, lat: 4.33278 },
+      { name: "Quimbaya", lng: -75.76306, lat: 4.62389 },
+      { name: "Salento", lng: -75.57083, lat: 4.63722 },
+    ];
+
+    // ── Bootstrap app ──
+    const app = new TSPApp({
+      canvasId: "cv",
+      cities,
+      providers: {
+        haversine: new HaversineProvider(),
+        osrm: new OSRMProvider(),
+      },
+      tabsContainerId: "tabsContainer",
+      statsContainerId: "statsEl",
+      routeContainerId: "routeWrap",
+      progressId: "prog",
+    });
+
+    // Wire buttons
+    document.getElementById("btnGreedy").addEventListener("click", () => app.runGreedy());
+    document.getElementById("btnGA").addEventListener("click", () => app.startGA());
+    document.getElementById("btnReset").addEventListener("click", () => app.reset());
+  </script>
+</body>
+
+</html>
