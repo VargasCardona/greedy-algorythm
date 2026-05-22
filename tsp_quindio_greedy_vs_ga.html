@@ -1,0 +1,394 @@
+<h2 class="sr-only">Problema del viajero en el Quindío: vecino más cercano vs algoritmo genético</h2>
+<style>
+  :root {
+    --color-background-primary: #ffffff;
+    --color-background-secondary: #f3f4f6;
+    --color-text-primary: #1f2937;
+    --color-text-secondary: #6b7280;
+    --color-border-tertiary: #d1d5db;
+    --border-radius-lg: 12px;
+    --border-radius-md: 8px;
+    --color-accent: #185FA5;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-background-primary: #1a1a2e;
+      --color-background-secondary: #252540;
+      --color-text-primary: #e5e7eb;
+      --color-text-secondary: #9ca3af;
+      --color-border-tertiary: #374151;
+      --color-accent: #60a5fa;
+    }
+  }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--color-background-primary);
+    color: var(--color-text-primary);
+  }
+
+  button {
+    padding: 0.5rem 1rem;
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-md);
+    background: var(--color-background-secondary);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  button:hover {
+    background: var(--color-border-tertiary);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .wrap {
+    padding: 1rem 0
+  }
+
+  .ctrl {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: .75rem
+  }
+
+  .leg {
+    display: flex;
+    gap: 20px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    margin-bottom: 8px;
+    flex-wrap: wrap
+  }
+
+  .leg span {
+    display: flex;
+    align-items: center;
+    gap: 6px
+  }
+
+  .ll {
+    width: 22px;
+    height: 3px;
+    border-radius: 2px;
+    flex-shrink: 0
+  }
+
+  .ld {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0
+  }
+
+  canvas {
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-lg);
+    width: 100%;
+    display: block
+  }
+
+  .sg {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 1rem 0
+  }
+
+  .mc {
+    background: var(--color-background-secondary);
+    border-radius: var(--border-radius-md);
+    padding: .875rem 1rem
+  }
+
+  .ml {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    margin: 0 0 4px
+  }
+
+  .mv {
+    font-size: 20px;
+    font-weight: 500;
+    margin: 0;
+    color: var(--color-text-primary)
+  }
+
+  .rw {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 1rem
+  }
+
+  .rc {
+    background: var(--color-background-primary);
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-lg);
+    padding: 1rem
+  }
+
+  .rt {
+    font-size: 13px;
+    font-weight: 500;
+    margin: 0 0 8px
+  }
+
+  .rs {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    line-height: 1.9;
+    margin: 0
+  }
+
+  .prog {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    min-width: 180px
+  }
+</style>
+<div class="wrap">
+  <div class="ctrl">
+    <button onclick="runGreedy()">Vecino más cercano ↗</button>
+    <button onclick="startGA()" id="gaBtn">Algoritmo genético ↗</button>
+    <button onclick="resetAll()">Reiniciar</button>
+    <span class="prog" id="prog"></span>
+  </div>
+  <div class="leg">
+    <span><span class="ll" style="background:#378ADD"></span>Heurística voraz</span>
+    <span><span class="ll" style="background:#1D9E75"></span>Algoritmo genético</span>
+    <span><span class="ld" style="background:#D85A30"></span>Armenia (inicio/fin)</span>
+  </div>
+  <canvas id="cv" width="660" height="420"></canvas>
+  <div class="sg" id="statsEl" style="display:none">
+    <div class="mc">
+      <p class="ml">Distancia voraz</p>
+      <p class="mv" id="dG">—</p>
+    </div>
+    <div class="mc">
+      <p class="ml">Distancia genético</p>
+      <p class="mv" id="dGA">—</p>
+    </div>
+    <div class="mc">
+      <p class="ml">Mejora</p>
+      <p class="mv" id="dImp">—</p>
+    </div>
+  </div>
+  <div class="rw" id="routeWrap" style="display:none">
+    <div class="rc">
+      <p class="rt" style="color:#185FA5">Ruta — vecino más cercano</p>
+      <p class="rs" id="stepsG"></p>
+    </div>
+    <div class="rc">
+      <p class="rt" style="color:#0F6E56">Ruta — algoritmo genético</p>
+      <p class="rs" id="stepsGA"></p>
+    </div>
+  </div>
+</div>
+<script>
+  const cities = [
+    { name: "Armenia", lng: -75.67250, lat: 4.53889 },
+    { name: "Buenavista", lng: -75.73917, lat: 4.35972 },
+    { name: "Calarcá", lng: -75.64083, lat: 4.52917 },
+    { name: "Circasia", lng: -75.63472, lat: 4.62000 },
+    { name: "Córdoba", lng: -75.68778, lat: 4.39111 },
+    { name: "Filandia", lng: -75.65833, lat: 4.67333 },
+    { name: "Génova", lng: -75.79056, lat: 4.20667 },
+    { name: "La Tebaida", lng: -75.78667, lat: 4.45222 },
+    { name: "Montenegro", lng: -75.75111, lat: 4.56528 },
+    { name: "Pijao", lng: -75.70556, lat: 4.33278 },
+    { name: "Quimbaya", lng: -75.76306, lat: 4.62389 },
+    { name: "Salento", lng: -75.57083, lat: 4.63722 },
+  ];
+  const N = cities.length, CW = 660, CH = 420, PAD = 46;
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const textColor = isDark ? '#B4B2A9' : '#2C2C2A';
+
+  const minLng = Math.min(...cities.map(c => c.lng)) - 0.008;
+  const maxLng = Math.max(...cities.map(c => c.lng)) + 0.008;
+  const minLat = Math.min(...cities.map(c => c.lat)) - 0.008;
+  const maxLat = Math.max(...cities.map(c => c.lat)) + 0.008;
+
+  function hav(a, b) {
+    const R = 6371, r = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  const D = Array.from({ length: N }, (_, i) => Array.from({ length: N }, (_, j) => hav(cities[i], cities[j])));
+  function totD(route) { let d = 0; for (let i = 0; i < route.length; i++)d += D[route[i]][route[(i + 1) % route.length]]; return d; }
+
+  function toPx(c) {
+    return {
+      x: PAD + (c.lng - minLng) / (maxLng - minLng) * (CW - 2 * PAD),
+      y: PAD + (maxLat - c.lat) / (maxLat - minLat) * (CH - 2 * PAD)
+    };
+  }
+  const px = cities.map(toPx);
+
+  let gRoute = null, gaRoute = null, gaRunning = false, pop = [], gen = 0;
+  const PS = 100, GENS = 500;
+
+  function draw() {
+    const cv = document.getElementById('cv');
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, CW, CH);
+
+    function drawR(route, color, alpha) {
+      if (!route) return;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.moveTo(px[route[0]].x, px[route[0]].y);
+      for (let i = 1; i < route.length; i++)ctx.lineTo(px[route[i]].x, px[route[i]].y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    drawR(gRoute, '#378ADD', gaRoute ? 0.45 : 1);
+    drawR(gaRoute, '#1D9E75', 1);
+
+    cities.forEach((c, i) => {
+      const p = px[i], isA = i === 0;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isA ? 8 : 5, 0, 2 * Math.PI);
+      ctx.fillStyle = isA ? '#D85A30' : (isDark ? '#888780' : '#5F5E5A');
+      ctx.fill();
+      ctx.strokeStyle = isDark ? '#1a1a1a' : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = textColor;
+      ctx.font = (isA ? '500 ' : '') + '11px sans-serif';
+      const tw = ctx.measureText(c.name).width;
+      let lx = p.x + 10, ly = p.y + 4;
+      if (p.x + 10 + tw > CW - 4) lx = p.x - 10 - tw;
+      if (p.y < 18) ly = p.y + 18;
+      if (p.y > CH - 12) ly = p.y - 8;
+      ctx.fillText(c.name, lx, ly);
+    });
+  }
+
+  function nearestNeighbor() {
+    const vis = new Array(N).fill(false);
+    const route = [0]; vis[0] = true;
+    for (let i = 1; i < N; i++) {
+      const last = route[route.length - 1];
+      let best = -1, bd = Infinity;
+      for (let j = 0; j < N; j++) { if (!vis[j] && D[last][j] < bd) { bd = D[last][j]; best = j; } }
+      route.push(best); vis[best] = true;
+    }
+    return route;
+  }
+
+  function runGreedy() {
+    gRoute = nearestNeighbor();
+    draw(); updateStats();
+  }
+
+  function randRoute() {
+    const r = Array.from({ length: N - 1 }, (_, i) => i + 1);
+    for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]]; }
+    return [0, ...r];
+  }
+
+  function oxCross(p1, p2) {
+    const a1 = p1.slice(1), a2 = p2.slice(1), n = a1.length;
+    let s = Math.floor(Math.random() * n), e = Math.floor(Math.random() * n);
+    if (s > e) [s, e] = [e, s];
+    const child = new Array(n).fill(-1);
+    for (let i = s; i <= e; i++)child[i] = a1[i];
+    const used = new Set(child.filter(x => x !== -1));
+    let ptr = 0;
+    for (let i = 0; i < n; i++) {
+      if (!used.has(a2[i])) { while (child[ptr] !== -1) ptr++; child[ptr] = a2[i]; }
+    }
+    return [0, ...child];
+  }
+
+  function mutate(route, rate = 0.08) {
+    const r = [...route];
+    for (let i = 1; i < r.length; i++) {
+      if (Math.random() < rate) { const j = 1 + Math.floor(Math.random() * (r.length - 1));[r[i], r[j]] = [r[j], r[i]]; }
+    }
+    return r;
+  }
+
+  function tournament(p, k = 4) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < k; i++) { const r = p[Math.floor(Math.random() * p.length)]; const d = totD(r); if (d < bd) { bd = d; best = r; } }
+    return best;
+  }
+
+  function startGA() {
+    if (gaRunning) return;
+    gaRunning = true; gen = 0;
+    pop = Array.from({ length: PS }, randRoute);
+    if (gRoute) { pop[0] = [...gRoute]; pop[1] = [...gRoute]; }
+    document.getElementById('gaBtn').disabled = true;
+    runStep();
+  }
+
+  function runStep() {
+    const CHUNK = 25;
+    for (let g = 0; g < CHUNK && gen < GENS; g++, gen++) {
+      pop.sort((a, b) => totD(a) - totD(b));
+      const np = [pop[0], pop[1]];
+      while (np.length < PS) {
+        let child = oxCross(tournament(pop), tournament(pop));
+        np.push(mutate(child));
+      }
+      pop = np;
+    }
+    pop.sort((a, b) => totD(a) - totD(b));
+    gaRoute = pop[0];
+    document.getElementById('prog').textContent =
+      gen < GENS ? `Gen ${gen}/${GENS} — ${totD(gaRoute).toFixed(1)} km` : `Completado (${GENS} generaciones)`;
+    draw(); updateStats();
+    if (gen < GENS) setTimeout(runStep, 0);
+    else { gaRunning = false; document.getElementById('gaBtn').disabled = false; }
+  }
+
+  function updateStats() {
+    const hG = gRoute !== null, hGA = gaRoute !== null;
+    document.getElementById('statsEl').style.display = (hG || hGA) ? 'grid' : 'none';
+    document.getElementById('routeWrap').style.display = (hG || hGA) ? 'grid' : 'none';
+    if (hG) {
+      document.getElementById('dG').textContent = totD(gRoute).toFixed(1) + ' km';
+      document.getElementById('stepsG').innerHTML = [...gRoute, 0].map((i, idx) => `${idx + 1}. ${cities[i].name}`).join('<br>');
+    }
+    if (hGA) {
+      document.getElementById('dGA').textContent = totD(gaRoute).toFixed(1) + ' km';
+      document.getElementById('stepsGA').innerHTML = [...gaRoute, 0].map((i, idx) => `${idx + 1}. ${cities[i].name}`).join('<br>');
+    }
+    if (hG && hGA) {
+      const dg = totD(gRoute), dga = totD(gaRoute);
+      const imp = (dg - dga) / dg * 100;
+      const el = document.getElementById('dImp');
+      el.textContent = (imp >= 0 ? '' : '+') + (imp >= 0 ? '-' : '') + Math.abs(imp).toFixed(1) + '%';
+      el.style.color = imp > 0 ? '#1D9E75' : '#D85A30';
+    }
+  }
+
+  function resetAll() {
+    gRoute = null; gaRoute = null; gaRunning = false; gen = 0; pop = [];
+    document.getElementById('statsEl').style.display = 'none';
+    document.getElementById('routeWrap').style.display = 'none';
+    document.getElementById('prog').textContent = '';
+    document.getElementById('gaBtn').disabled = false;
+    draw();
+  }
+
+  draw();
+</script>
