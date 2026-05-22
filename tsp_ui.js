@@ -33,11 +33,17 @@ class TSPApp {
     this.btnGreedy = document.getElementById("btnGreedy");
     this.btnGA = document.getElementById("btnGA");
     this.btnReset = document.getElementById("btnReset");
+    this.btnCompare = document.getElementById("btnCompare");
+    this.startCitySelect = document.getElementById("startCitySelect");
 
     // Per-provider state
     // { [key]: { matrix: number[][], solver: TSPSolver, greedyRoute: number[], gaRoute: number[], gaRunning: boolean } }
     this.state = {};
 
+    this.currentStartCity = 0;
+    this.compareResults = null; // { startCity: number, greedyDist: number, greedyRoute: number[] }[]
+
+    this._initStartCitySelect();
     this.initTabs();
     this.renderer.draw();
   }
@@ -92,7 +98,7 @@ class TSPApp {
       const matrix = await provider.getMatrix(this.cities);
       this.state[key] = {
         matrix,
-        solver: new TSPSolver(matrix),
+        solver: new TSPSolver(matrix, this.currentStartCity),
         greedyRoute: null,
         gaRoute: null,
         gaRunning: false,
@@ -115,12 +121,42 @@ class TSPApp {
     }
   }
 
+  _initStartCitySelect() {
+    if (!this.startCitySelect) return;
+    this.startCitySelect.innerHTML = "";
+    this.cities.forEach((city, i) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      opt.textContent = city.name;
+      this.startCitySelect.appendChild(opt);
+    });
+    this.startCitySelect.addEventListener("change", () => {
+      this.currentStartCity = parseInt(this.startCitySelect.value, 10);
+      this._updateStartCity();
+    });
+  }
+
+  _updateStartCity() {
+    const s = this.state[this.activeProviderKey];
+    if (s && s.solver) {
+      s.solver.startCity = this.currentStartCity;
+      s.greedyRoute = null;
+      s.gaRoute = null;
+    }
+    this.renderer.draw({}, this.currentStartCity);
+    this._updateStats();
+    this._updateButtonState();
+  }
+
   _updateButtonState() {
     const s = this.state[this.activeProviderKey];
     const running = !!(s && s.gaRunning);
-    this.btnGreedy.disabled = running;
-    this.btnGA.disabled = running;
-    this.btnReset.disabled = running;
+    const busy = running || !!this.compareResults;
+    this.btnGreedy.disabled = busy;
+    this.btnGA.disabled = busy;
+    this.btnReset.disabled = busy;
+    if (this.btnCompare) this.btnCompare.disabled = running;
+    if (this.startCitySelect) this.startCitySelect.disabled = busy;
   }
 
   // ─── ACTIONS ───────────────────────────────────
@@ -178,10 +214,116 @@ class TSPApp {
     s.greedyRoute = null;
     s.gaRoute = null;
     s.gaRunning = false;
+    this.compareResults = null;
     this.progressEl.textContent = "";
+    this._hideCompareResults();
     this._renderCurrentState();
     this._updateStats();
     this._updateButtonState();
+  }
+
+  async compareStarts() {
+    const s = this.state[this.activeProviderKey];
+    if (!s || !s.matrix || s.gaRunning) return;
+
+    this.compareResults = [];
+    this._updateButtonState();
+    this.progressEl.textContent = "Comparing starts...";
+    this._hideCompareResults();
+
+    for (let i = 0; i < this.cities.length; i++) {
+      const solver = new TSPSolver(s.matrix, i);
+      const greedyRoute = solver.greedy();
+      const greedyDist = solver.totalDistance(greedyRoute);
+
+      // Run genetic algorithm on this start city
+      const gaOptions = {
+        populationSize: 100,
+        generations: 500,
+        chunkSize: 25,
+        mutationRate: 0.08,
+      };
+      const gaResult = await solver.genetic(greedyRoute, gaOptions);
+
+      this.compareResults.push({
+        startCity: i,
+        greedyDist,
+        greedyRoute,
+        geneticDist: gaResult.distance,
+        geneticRoute: gaResult.route,
+      });
+      this.progressEl.textContent = `Comparing starts... ${i + 1}/${this.cities.length}`;
+      // Yield to browser
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    // Sort by genetic distance ascending (genetic is the better optimizer)
+    this.compareResults.sort((a, b) => a.geneticDist - b.geneticDist);
+
+    this.progressEl.textContent = `Done — best start: ${this.cities[this.compareResults[0].startCity].name}`;
+    this._showCompareResults();
+    this._updateButtonState();
+  }
+
+  _showCompareResults() {
+    const container = document.getElementById("compareResults");
+    if (!container) return;
+    container.style.display = "block";
+
+    const tbody = document.getElementById("compareTableBody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    this.compareResults.forEach((res, idx) => {
+      const tr = document.createElement("tr");
+      const rank = idx + 1;
+      const cityName = this.cities[res.startCity].name;
+      const gDist = res.greedyDist.toFixed(1) + " km";
+      const gaDist = res.geneticDist.toFixed(1) + " km";
+      const improvement =
+        ((res.greedyDist - res.geneticDist) / res.greedyDist) * 100;
+      const impText = improvement.toFixed(1) + "%";
+
+      tr.innerHTML = `
+        <td>${rank}</td>
+        <td>${cityName}</td>
+        <td>${gDist}</td>
+        <td>${gaDist}</td>
+        <td>${impText}</td>
+        <td><button class="view-route-btn" data-start="${res.startCity}">View</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // Wire view buttons
+    tbody.querySelectorAll(".view-route-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const start = parseInt(e.target.dataset.start, 10);
+        this._viewCompareRoute(start);
+      });
+    });
+  }
+
+  _hideCompareResults() {
+    const container = document.getElementById("compareResults");
+    if (container) container.style.display = "none";
+  }
+
+  _viewCompareRoute(startCity) {
+    const result = this.compareResults.find((r) => r.startCity === startCity);
+    if (!result) return;
+
+    const s = this.state[this.activeProviderKey];
+    if (s) {
+      s.solver.startCity = startCity;
+      s.greedyRoute = result.greedyRoute;
+      s.gaRoute = result.geneticRoute;
+    }
+    this.currentStartCity = startCity;
+    if (this.startCitySelect) this.startCitySelect.value = startCity;
+
+    this._renderCurrentState();
+    this._updateStats();
   }
 
   // ─── RENDER ────────────────────────────────────
@@ -196,7 +338,7 @@ class TSPApp {
       routes.genetic = { route: s.gaRoute, color: "#1D9E75" };
     }
 
-    this.renderer.draw(routes);
+    this.renderer.draw(routes, this.currentStartCity);
   }
 
   _updateStats() {

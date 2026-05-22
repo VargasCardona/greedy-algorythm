@@ -186,6 +186,71 @@
       margin-top: 1rem;
     }
 
+    /* ── Start selector ── */
+    .start-sel {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .start-sel select {
+      padding: 0.35rem 0.5rem;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .start-sel select:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* ── Compare results ── */
+    .compare-wrap {
+      margin-top: 1rem;
+      display: none;
+    }
+
+    .compare-wrap table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .compare-wrap th,
+    .compare-wrap td {
+      border: 0.5px solid var(--border);
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+    }
+
+    .compare-wrap th {
+      background: var(--bg-secondary);
+      font-weight: 500;
+    }
+
+    .compare-wrap tr:nth-child(even) {
+      background: var(--bg-secondary);
+    }
+
+    .compare-wrap .view-route-btn {
+      padding: 0.25rem 0.6rem;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .compare-wrap .view-route-btn:hover {
+      background: var(--border);
+    }
+
     .rc {
       background: var(--bg-primary);
       border: 0.5px solid var(--border);
@@ -220,6 +285,11 @@
       <button id="btnGreedy">Nearest Neighbor ↗</button>
       <button id="btnGA">Genetic Algorithm ↗</button>
       <button id="btnReset">Reset</button>
+      <button id="btnCompare">Compare Starts ↗</button>
+      <label class="start-sel">
+        Start city:
+        <select id="startCitySelect"></select>
+      </label>
       <span class="prog" id="prog"></span>
     </div>
 
@@ -227,7 +297,7 @@
     <div class="leg">
       <span><span class="ll" style="background:#378ADD"></span>Greedy heuristic</span>
       <span><span class="ll" style="background:#1D9E75"></span>Genetic algorithm</span>
-      <span><span class="ld" style="background:#D85A30"></span>Armenia (start/end)</span>
+      <span><span class="ld" style="background:#D85A30"></span>Start / end city</span>
     </div>
 
     <!-- Map -->
@@ -259,6 +329,23 @@
         <p class="rt" style="color:#0F6E56">Route — Genetic Algorithm</p>
         <p class="rs" id="stepsGA"></p>
       </div>
+    </div>
+
+    <!-- Compare results -->
+    <div class="compare-wrap" id="compareResults">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Start City</th>
+            <th>Greedy Distance</th>
+            <th>Genetic Distance</th>
+            <th>GA Improvement</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="compareTableBody"></tbody>
+      </table>
     </div>
   </div>
 
@@ -301,6 +388,7 @@
     document.getElementById("btnGreedy").addEventListener("click", () => app.runGreedy());
     document.getElementById("btnGA").addEventListener("click", () => app.startGA());
     document.getElementById("btnReset").addEventListener("click", () => app.reset());
+    document.getElementById("btnCompare").addEventListener("click", () => app.compareStarts());
   </script>
 </body>
 

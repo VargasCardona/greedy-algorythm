@@ -62,8 +62,9 @@ class CanvasRenderer {
    * @param {object} [routes]
    * @param {{route:number[], color:string, alpha?:number}} [routes.greedy]
    * @param {{route:number[], color:string, alpha?:number}} [routes.genetic]
+   * @param {number} [startCity=0] - index of the city to highlight as start/end
    */
-  draw(routes = {}) {
+  draw(routes = {}, startCity = 0) {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.CW, this.CH);
 
@@ -86,7 +87,7 @@ class CanvasRenderer {
     // ── City dots & labels ──
     this.cities.forEach((city, i) => {
       const p = this.pixels[i];
-      const isStart = i === 0;
+      const isStart = i === startCity;
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, isStart ? 8 : 5, 0, 2 * Math.PI);
