@@ -97,8 +97,14 @@ class OSRMProvider extends DistanceProvider {
     const D = Array.from({ length: N }, () => new Array(N));
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
+        const raw = data.distances[i][j];
+        if (raw == null) {
+          throw new Error(
+            `OSRM returned null distance for ${cities[i].name} → ${cities[j].name}`,
+          );
+        }
         // OSRM returns meters → convert to km with 2 decimal places
-        D[i][j] = Math.round(data.distances[i][j] / 10) / 100;
+        D[i][j] = Math.round(raw / 10) / 100;
       }
     }
     return D;
@@ -176,6 +182,14 @@ class TSPSolver {
     const evaluate = (ind) =>
       this.totalDistance([this.startCity, ...ind, this.startCity]);
 
+    const fitnessCache = new WeakMap();
+    const getFitness = (ind) => {
+      if (fitnessCache.has(ind)) return fitnessCache.get(ind);
+      const d = evaluate(ind);
+      fitnessCache.set(ind, d);
+      return d;
+    };
+
     const randomIndividual = () => {
       const arr = [...innerCities];
       for (let i = arr.length - 1; i > 0; i--) {
@@ -224,7 +238,7 @@ class TSPSolver {
       let bestD = Infinity;
       for (let i = 0; i < k; i++) {
         const ind = pop[Math.floor(Math.random() * pop.length)];
-        const d = evaluate(ind);
+        const d = getFitness(ind);
         if (d < bestD) {
           bestD = d;
           best = ind;
@@ -246,10 +260,10 @@ class TSPSolver {
       const endGen = Math.min(gen + chunkSize, generations);
 
       for (let g = gen; g < endGen; g++) {
-        population.sort((a, b) => evaluate(a) - evaluate(b));
+        population.sort((a, b) => getFitness(a) - getFitness(b));
 
         const currentBest = population[0];
-        const currentDist = evaluate(currentBest);
+        const currentDist = getFitness(currentBest);
         if (currentDist < bestEverDist) {
           bestEverDist = currentDist;
           bestEver = [...currentBest];
@@ -270,13 +284,13 @@ class TSPSolver {
       }
 
       // Report progress after each chunk
-      population.sort((a, b) => evaluate(a) - evaluate(b));
+      population.sort((a, b) => getFitness(a) - getFitness(b));
       if (onProgress) {
         onProgress({
           generation: endGen,
           totalGenerations: generations,
           bestRoute: [this.startCity, ...population[0], this.startCity],
-          bestDistance: evaluate(population[0]),
+          bestDistance: getFitness(population[0]),
           done: endGen >= generations,
         });
       }

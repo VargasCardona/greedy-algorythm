@@ -29,6 +29,11 @@ class TSPApp {
     this.routeContainer = document.getElementById(options.routeContainerId);
     this.progressEl = document.getElementById(options.progressId);
 
+    // Buttons
+    this.btnGreedy = document.getElementById("btnGreedy");
+    this.btnGA = document.getElementById("btnGA");
+    this.btnReset = document.getElementById("btnReset");
+
     // Per-provider state
     // { [key]: { matrix: number[][], solver: TSPSolver, greedyRoute: number[], gaRoute: number[], gaRunning: boolean } }
     this.state = {};
@@ -66,6 +71,7 @@ class TSPApp {
     });
 
     this.activeProviderKey = key;
+    this.progressEl.textContent = "";
 
     // Ensure this provider's matrix is loaded
     if (!this.state[key]) {
@@ -74,6 +80,7 @@ class TSPApp {
 
     this._renderCurrentState();
     this._updateStats();
+    this._updateButtonState();
   }
 
   async _loadProvider(key) {
@@ -108,10 +115,18 @@ class TSPApp {
     }
   }
 
+  _updateButtonState() {
+    const s = this.state[this.activeProviderKey];
+    const running = !!(s && s.gaRunning);
+    this.btnGreedy.disabled = running;
+    this.btnGA.disabled = running;
+    this.btnReset.disabled = running;
+  }
+
   // ─── ACTIONS ───────────────────────────────────
   runGreedy() {
     const s = this.state[this.activeProviderKey];
-    if (!s || !s.solver) return;
+    if (!s || !s.solver || s.gaRunning) return;
     s.greedyRoute = s.solver.greedy();
     this._renderCurrentState();
     this._updateStats();
@@ -127,6 +142,7 @@ class TSPApp {
     }
 
     s.gaRunning = true;
+    this._updateButtonState();
     this.progressEl.textContent = "Initialising...";
 
     const options = {
@@ -141,6 +157,7 @@ class TSPApp {
         if (info.done) {
           this.progressEl.textContent = `Completed (${info.totalGenerations} generations)`;
           s.gaRunning = false;
+          this._updateButtonState();
         } else {
           this.progressEl.textContent = `Gen ${info.generation}/${info.totalGenerations} \u2014 ${info.bestDistance.toFixed(1)} km`;
         }
@@ -152,17 +169,19 @@ class TSPApp {
     s.gaRunning = false;
     this._renderCurrentState();
     this._updateStats();
+    this._updateButtonState();
   }
 
   reset() {
     const s = this.state[this.activeProviderKey];
-    if (!s) return;
+    if (!s || s.gaRunning) return;
     s.greedyRoute = null;
     s.gaRoute = null;
     s.gaRunning = false;
     this.progressEl.textContent = "";
     this._renderCurrentState();
     this._updateStats();
+    this._updateButtonState();
   }
 
   // ─── RENDER ────────────────────────────────────
@@ -202,6 +221,9 @@ class TSPApp {
       document.getElementById("stepsGA").innerHTML = [...s.gaRoute]
         .map((i, idx) => `${idx + 1}. ${this.cities[i].name}`)
         .join("<br>");
+    } else {
+      document.getElementById("dGA").textContent = "—";
+      document.getElementById("stepsGA").innerHTML = "";
     }
 
     if (hasGreedy && hasGA) {
@@ -212,6 +234,8 @@ class TSPApp {
       const sign = improvement >= 0 ? "-" : "+";
       el.textContent = sign + Math.abs(improvement).toFixed(1) + "%";
       el.style.color = improvement > 0 ? "#1D9E75" : "#D85A30";
+    } else {
+      document.getElementById("dImp").textContent = "—";
     }
   }
 }
